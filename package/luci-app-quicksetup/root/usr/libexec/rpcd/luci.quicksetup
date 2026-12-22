@@ -1,0 +1,106 @@
+#!/bin/sh
+# ubus object luci.quicksetup: creates a bridged VLAN and moves Wi-Fi into it.
+. /usr/share/libubox/jshn.sh
+
+BACKUP=/tmp/quicksetup-backup
+PENDING=$BACKUP/pending
+ROLLBACK_AFTER=90
+
+reply() { # $1=ok(0/1) $2=message
+	json_init
+	json_add_boolean ok "$1"
+	json_add_string message "$2"
+	json_dump
+}
+
+reload_services() {
+	/etc/init.d/network reload
+	wifi reload
+}
+
+add_vlan() {
+	local input VID apply checked sec
+	read -r input
+	json_load "$input" 2>/dev/null || { reply 0 "Invalid request"; return; }
+	json_get_var VID vid
+	json_get_var apply apply
+	json_get_var checked checked
+
+	case "$VID" in
+		''|*[!0-9]*|0*) reply 0 "VLAN ID must be an integer from 1 to 4094"; return ;;
+	esac
+	if [ ${#VID} -gt 4 ] || [ "$VID" -gt 4094 ]; then
+		reply 0 "VLAN ID must be an integer from 1 to 4094"; return
+	fi
+	[ -f "$PENDING" ] && { reply 0 "A previous change is still waiting for confirmation"; return; }
+
+	mkdir -p $BACKUP
+	cp /etc/config/network /etc/config/wireless $BACKUP/
+
+	# Create the VLAN only once; a repeated request just re-attaches Wi-Fi to it.
+	if ! uci -q get network."VLAN$VID" >/dev/null; then
+		uci add network device >/dev/null
+		uci set network.@device[-1].type='8021q'
+		uci set network.@device[-1].ifname='br-lan'
+		uci set network.@device[-1].vid="$VID"
+		uci set network.@device[-1].name="br-lan.$VID"
+
+		uci add network device >/dev/null
+		uci set network.@device[-1].type='bridge'
+		uci set network.@device[-1].name="Pro$VID"
+		uci add_list network.@device[-1].ports="br-lan.$VID"
+		uci set network.@device[-1].ipv6='0'
+
+		uci set network."VLAN$VID"=interface
+		uci set network."VLAN$VID".proto='none'
+		uci set network."VLAN$VID".device="Pro$VID"
+	fi
+
+	for sec in $(uci show wireless | grep "=wifi-iface" | cut -d'.' -f2 | cut -d'=' -f1); do
+		[ "$(uci -q get wireless.$sec.disabled)" = 1 ] && continue
+		uci set wireless.$sec.network="VLAN$VID"
+	done
+
+	if ! { uci commit network && uci commit wireless; }; then
+		reply 0 "Could not save the configuration"; return
+	fi
+
+	if [ "$apply" != 1 ]; then
+		reply 1 "Saved. It takes effect at the next apply or reboot."
+		return
+	fi
+
+	if [ "$checked" = 1 ]; then
+		# Restore the old files unless the browser confirms it can still reach us.
+		touch $PENDING
+		(
+			sleep 1; reload_services
+			sleep $ROLLBACK_AFTER
+			if [ -f $PENDING ]; then
+				cp $BACKUP/network $BACKUP/wireless /etc/config/
+				rm -f $PENDING
+				reload_services
+			fi
+		) >/dev/null 2>&1 </dev/null &
+	else
+		( sleep 1; reload_services ) >/dev/null 2>&1 </dev/null &
+	fi
+	reply 1 "Applying VLAN $VID"
+}
+
+case "$1" in
+	list)
+		echo '{"add_vlan":{"vid":"String","apply":true,"checked":true},"confirm":{},"status":{}}'
+		;;
+	call)
+		case "$2" in
+			add_vlan) add_vlan ;;
+			confirm) rm -f $PENDING; reply 1 "Confirmed" ;;
+			status)
+				json_init
+				if [ -f $PENDING ]; then json_add_boolean pending 1; else json_add_boolean pending 0; fi
+				json_dump
+				;;
+		esac
+		;;
+esac

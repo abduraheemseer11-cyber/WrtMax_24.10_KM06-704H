@@ -1,0 +1,36 @@
+#!/bin/sh
+# Apply WrtMax branding to Argon and release strings. Safe to run repeatedly.
+# ROOT can be set for testing against an unpacked tree.
+ROOT="${ROOT:-}"
+T="$ROOT/usr/share/ucode/luci/template/themes/argon"
+LOGO='<img src="/luci-static/wrtmax/logo.png" class="wrtmax-logo" alt="">'
+CSS='<link rel="stylesheet" href="/luci-static/wrtmax/branding.css">'
+
+for f in "$T"/*.ut; do
+	[ -f "$f" ] || continue
+	# Browser title and PWA names
+	sed -i -e 's/ - LuCI</</g' -e 's/ - LuCI"/"/g' "$f"
+	# Sidebar and header brand text
+	sed -i "s|<a class=\"brand\" href=\"#\">{{ hostname }}</a>|<a class=\"brand\" href=\"#\">$LOGO<span>WrtMax</span></a>|g" "$f"
+	# Login page logo and text
+	sed -i -e 's|{{ media }}/img/argon.svg|/luci-static/wrtmax/logo.png|g' \
+	       -e 's|<span class="brand-text">{{ hostname }}</span>|<span class="brand-text">WrtMax</span>|g' "$f"
+	grep -q 'wrtmax/branding.css' "$f" || sed -i "s|</head>|$CSS\n</head>|" "$f"
+done
+
+# Footers: replace the upstream credit links with a single WrtMax label
+for f in "$T/footer.ut" "$T/footer_login.ut"; do
+	[ -f "$f" ] || continue
+	grep -q 'wrtmax-footer' "$f" && continue
+	sed -i -e '/class="footer-separator"/d' \
+	       -e '/github.com\/jerrykuku\/luci-theme-argon" target/d' \
+	       -e '/class="luci-link" href="{{ version.disturl }}"/d' \
+	       -e 's|<a class="luci-link" href="https://github.com/openwrt/luci".*</a>|<span class="wrtmax-footer">WrtMax Firmware Solutions</span>|' "$f"
+done
+
+# Release strings (status page, console banner). Package feed URLs are not touched.
+for f in "$ROOT/etc/openwrt_release" "$ROOT/usr/lib/os-release" "$ROOT/etc/device_info" "$ROOT/etc/banner"; do
+	[ -f "$f" ] || continue
+	sed -i -e "/URL=/!s/ImmortalWrt/WrtMax/g" "$f"
+done
+exit 0

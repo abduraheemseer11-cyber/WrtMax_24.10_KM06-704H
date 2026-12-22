@@ -1,0 +1,5 @@
+/* WrtMax branding overrides for luci-theme-argon */
+.main-left .sidenav-header .brand { display:flex; align-items:center; gap:.5rem; text-transform:none; }
+.main-left .sidenav-header .brand .wrtmax-logo { width:40px; height:40px; }
+.login-page .login-container .login-form .brand .icon { width:72px; height:72px; }
+footer .wrtmax-footer { font-weight:600; }

@@ -1,0 +1,40 @@
+#!/bin/sh
+# Default wireless settings. Returns 1 if a radio has not been detected yet.
+. /lib/functions.sh
+
+found_2g=0
+found_5g=0
+
+setup_radio() {
+	local radio="$1" band iface
+	config_get band "$radio" band
+	case "$band" in
+		2g) found_2g=1; set -- AbduRaheem_2G 6 HT20 0 ;;
+		5g) found_5g=1; set -- AbduRaheem_5G 36 VHT40 1 ;;
+		*) return ;;
+	esac
+	iface="default_$radio"
+	uci -q batch <<-EOT
+		set wireless.$radio.disabled='0'
+		set wireless.$radio.country='CA'
+		set wireless.$radio.channel='$2'
+		set wireless.$radio.htmode='$3'
+		delete wireless.$radio.txpower
+		set wireless.$iface=wifi-iface
+		set wireless.$iface.device='$radio'
+		set wireless.$iface.network='lan'
+		set wireless.$iface.mode='ap'
+		set wireless.$iface.ssid='$1'
+		set wireless.$iface.encryption='none'
+		set wireless.$iface.hidden='0'
+		set wireless.$iface.disabled='0'
+		delete wireless.$iface.key
+		delete wireless.$iface.wds
+	EOT
+	[ "$4" = 1 ] && uci set wireless.$iface.wds='1'
+}
+
+config_load wireless
+config_foreach setup_radio wifi-device
+uci commit wireless
+[ "$found_2g$found_5g" = 11 ]
