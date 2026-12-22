@@ -33,10 +33,9 @@ add_vlan() {
 		reply 0 "VLAN ID must be an integer from 1 to 4094"; return
 	fi
 	[ -f "$PENDING" ] && { reply 0 "A previous change is still waiting for confirmation"; return; }
-	[ "$(uci -q get network.lan.device)" = 'br-lan' ] || { reply 0 "The LAN bridge is not named br-lan on this board; VLAN creation was stopped safely"; return; }
 
-	mkdir -p "$BACKUP"
-	cp /etc/config/network /etc/config/wireless "$BACKUP/"
+	mkdir -p $BACKUP
+	cp /etc/config/network /etc/config/wireless $BACKUP/
 
 	# Create the VLAN only once; a repeated request just re-attaches Wi-Fi to it.
 	if ! uci -q get network."VLAN$VID" >/dev/null; then
@@ -73,13 +72,13 @@ add_vlan() {
 
 	if [ "$checked" = 1 ]; then
 		# Restore the old files unless the browser confirms it can still reach us.
-		touch "$PENDING"
+		touch $PENDING
 		(
 			sleep 1; reload_services
 			sleep $ROLLBACK_AFTER
-			if [ -f "$PENDING" ]; then
-				cp "$BACKUP/network" "$BACKUP/wireless" /etc/config/
-				rm -f "$PENDING"
+			if [ -f $PENDING ]; then
+				cp $BACKUP/network $BACKUP/wireless /etc/config/
+				rm -f $PENDING
 				reload_services
 			fi
 		) >/dev/null 2>&1 </dev/null &
@@ -99,7 +98,7 @@ case "$1" in
 			confirm) rm -f $PENDING; reply 1 "Confirmed" ;;
 			status)
 				json_init
-				if [ -f "$PENDING" ]; then json_add_boolean pending 1; else json_add_boolean pending 0; fi
+				if [ -f $PENDING ]; then json_add_boolean pending 1; else json_add_boolean pending 0; fi
 				json_dump
 				;;
 		esac

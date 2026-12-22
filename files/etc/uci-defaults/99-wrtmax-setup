@@ -7,13 +7,11 @@ uci -q batch <<-EOT
 	commit system
 EOT
 
-# --- Network ---
-# Do not guess MT7621 switch/CPU-port topology here. The verified device DTS/profile
-# must provide the correct bridge and ports. Only set LAN L3 values when lan exists.
+# --- Network: retain board-specific Ethernet/switch topology from the KM06-704H DTS.
+# Do not erase switch/device sections: the physical WAN/LAN mapping is board-specific.
 uci -q batch <<-EOT
 	delete network.wan
 	delete network.wan6
-	delete network.globals.ula_prefix
 	set network.lan.proto='static'
 	set network.lan.ipaddr='192.168.1.20'
 	set network.lan.netmask='255.255.255.0'
@@ -54,15 +52,15 @@ uci -q batch <<-EOT
 	set firewall.web.name='Allow-Web-UI'
 	set firewall.web.src='lan'
 	set firewall.web.proto='tcp'
-	set firewall.web.dest_port='80'
+	set firewall.web.dest_port='80 443'
 	set firewall.web.target='ACCEPT'
-	set firewall.wrtmax_https=rule
-	set firewall.wrtmax_https.name='Allow-HTTPS-when-enabled'
-	set firewall.wrtmax_https.src='lan'
-	set firewall.wrtmax_https.proto='tcp'
-	set firewall.wrtmax_https.dest_port='443'
-	set firewall.wrtmax_https.target='ACCEPT'
-	set firewall.wrtmax_https.enabled='0'
+	set firewall.ping=rule
+	set firewall.ping.name='Allow-Ping'
+	set firewall.ping.src='lan'
+	set firewall.ping.proto='icmp'
+	add_list firewall.ping.icmp_type='echo-request'
+	set firewall.ping.family='ipv4'
+	set firewall.ping.target='ACCEPT'
 	commit firewall
 EOT
 
@@ -98,18 +96,11 @@ fi
 uci -q delete luci.languages
 uci -q batch <<-EOT
 	set luci.languages=internal
-	set luci.languages.en='English'
 	set luci.main.lang='en'
 	set luci.main.mediaurlbase='/luci-static/argon'
 	set luci.themes.Argon='/luci-static/argon'
 	commit luci
 EOT
-# Remove any Chinese LuCI translation package that was pulled in by a device profile.
-if command -v opkg >/dev/null 2>&1; then
-	opkg list-installed 2>/dev/null | awk '$1 ~ /^luci-i18n-.*-zh-cn$/ { print $1 }' | while read -r pkg; do
-		opkg remove "$pkg" >/dev/null 2>&1 || true
-	done
-fi
 if [ -f /etc/config/argon ]; then
 	uci set argon.@global[0].online_wallpaper='none'
 	uci commit argon

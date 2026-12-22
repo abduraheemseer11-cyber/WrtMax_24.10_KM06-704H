@@ -1,100 +1,37 @@
-# WrtMax — KT KM06-704H MT7621 configuration project
+# WrtMax — KT KM06-704H (MT7621 NAND)
 
-This repository contains the WrtMax first-boot configuration, Argon branding
-customization, and LuCI Quick Setup application for the hardware description supplied
-for the KT KM06-704H:
+This repository is a source-build project, not an ImageBuilder profile overlay. It targets the dedicated device definition for `kt,km06-704h` and refuses to substitute another MT7621 router.
 
-- SoC: MediaTek MT7621AT
-- Wi-Fi: MediaTek MT7615DN (2.4/5 GHz, 802.11ac)
-- RAM: 256 MiB DDR3
-- Flash: 128 MiB (flash technology and partition map not yet verified)
+## Device support source
 
-## Important device-support status
+The device DTS/image definition is supplied by OpenWrt pull request [#27519](https://github.com/openwrt/openwrt/pull/27519), which adds KT KM06-704H alongside three related MT7621 NAND devices. The PR is **closed and not shown as merged**; the build downloads its patch and checks whether it applies to the current OpenWrt `main` tree. If it no longer applies, the build stops rather than guessing.
 
-**The repository is configuration/application-ready, but it is not yet a flashable
-KM06-704H firmware build.** The exact board DTS/profile, flash partition map, bootloader
-image format, Ethernet port topology, and MT7615DN calibration/EEPROM source have not
-been verified. The build script intentionally stops unless an exact
-`ramips/mt7621` profile named `kt_km06-704h` exists in the selected ImageBuilder.
-Do not bypass this check by substituting a different MT7621 router profile.
+The PR describes 128 MiB NAND, MT7615 DBDC Wi-Fi, WAN + four Gigabit LAN ports, and NVMEM-based MAC/EEPROM data. Treat this as proposed upstream support, not a guarantee that every board revision is identical.
 
-The supplied prompt originally targeted Qualcomm `ath79/nand` and a Dongwon profile.
-Those platform/profile assumptions have been removed; this project targets the MediaTek
-`ramips/mt7621` family only.
+## Build on GitHub
 
-## Requested defaults implemented in the overlay
+1. Upload the *contents* of this folder to a new GitHub repository (keep `.github`).
+2. Open **Actions → Build WrtMax for KT KM06-704H → Run workflow**.
+3. Wait for the full source build; download the `WrtMax-KT-KM06-704H` artifact.
 
-- WrtMax hostname and Argon branding assets/patch script.
-- LAN IPv4: `192.168.1.20/24`.
-- Logical `wan` and `wan6` UCI interfaces removed.
-- DHCPv4, DHCPv6, and Router Advertisements disabled on LAN.
-- HTTP listener on TCP/80 only by default.
-- HTTPS certificate prepared, HTTPS listener absent by default, and TCP/443 firewall
-  rule disabled by default. Use `scripts/enable-https.sh` to enable both the listener
-  and firewall rule; `scripts/disable-https.sh` disables both.
-- English language selected; Chinese `luci-i18n-*-zh-cn` packages found installed on
-  first boot are removed.
-- 2.4 GHz: enabled, visible, `AbduRaheem_2G`, open security, channel 6, HT20, country CA,
-  AP mode.
-- 5 GHz: enabled, visible, `AbduRaheem_5G`, open security, channel 36, VHT40, country CA,
-  AP+WDS mode.
-- TX power is left at the driver's/regulatory-domain maximum by removing a fixed
-  `txpower` override. The actual permitted power is determined by the radio, EEPROM,
-  driver, antenna gain, and country regulations; software cannot safely force a value
-  above those limits.
-- LuCI Quick Setup is ordered first and includes LAN IPv4, both radio settings, channel
-  and power lists, Save & Apply / Apply unchecked / Save / Reset controls, and VLAN ID
-  creation through a restricted rpcd method.
+The workflow builds from OpenWrt source because the released ImmortalWrt 24.10.6 ImageBuilder does not advertise this device profile. The build is pinned to the dedicated device-support patch URL and will fail if that patch no longer applies.
 
-## Ethernet WAN-to-LAN merge: requires the real board mapping
+## WrtMax customization
 
-The first-boot script removes the logical `wan` and `wan6` interfaces, but it does not
-invent a physical switch-port assignment. The WAN socket can only be merged into the
-LAN bridge after confirming whether this board uses DSA or legacy `swconfig`, and which
-port is the WAN user port. See
-[`device-support/ETHERNET-PORT-MAPPING-REQUIRED.md`](device-support/ETHERNET-PORT-MAPPING-REQUIRED.md).
+- LuCI Quick Setup app and Argon/WrtMax branding are included as project overlays.
+- Wireless defaults are configured for the requested SSIDs, open networks, channels and widths by `files/usr/libexec/wrtmax-wireless`.
+- The requested static LAN address and disabled DHCP/RA are configured in `files/etc/uci-defaults/99-wrtmax-setup`.
+- Chinese localization package exclusions are applied in the build configuration.
 
-Do not add `eth0`, `wan`, or a switch port to `br-lan` based only on the MT7621 CPU name.
-A wrong port map can disconnect the router or expose the management network unexpectedly.
+## Important limitations — do not flash blindly
 
-## Quick Setup VLAN behavior
+- The upstream device DTS keeps the physical WAN MAC separate from the LAN switch ports. The requested WAN-to-LAN bridge is **not forcibly enabled** by this project because the exact kernel netdev/switch topology must be validated; blindly adding `eth0`/`eth1` to a bridge can break all networking.
+- The DTS/partition map and Wi-Fi EEPROM mapping come from PR #27519. They have not been independently verified against your physical board or a full flash dump.
+- Open 2.4/5 GHz networks and disabled DHCP are insecure/inconvenient on a standalone router. Set a Wi-Fi password and root password before normal use; use a static client address in `192.168.1.0/24` to reach `192.168.1.20`.
+- Country code `CA` does not authorize exceeding regulatory transmit-power limits. The driver/regulatory database controls actual EIRP; the UI must not promise an unrestricted maximum.
+- VLAN Quick Setup is a custom feature and requires runtime testing. It creates an 802.1Q device on `br-lan`, a `Pro<VID>` bridge, and a `VLAN<VID>` unmanaged interface, then moves active Wi-Fi interfaces. Applying it can disconnect Wi-Fi management; use wired Ethernet and backup configs.
+- HTTPS must be explicitly enabled in uHTTPd before exposing TCP/443. HTTP/80 is the intended default management listener.
 
-Quick Setup accepts VLAN IDs 1–4094 and performs the requested UCI device, bridge,
-unmanaged interface, and wireless-network assignments. It verifies that the existing
-LAN bridge is named `br-lan` before making changes. The checked Apply path stores a
-backup and rolls back network/wireless configuration if the browser does not confirm
-connectivity. VLAN behavior still requires testing against the verified board network
-DTS/switch topology before production use.
+## Validation status
 
-## Build
-
-On GitHub, run **Actions → Build WrtMax firmware → Run workflow**. Locally, on Linux
-x86_64 with the listed dependencies:
-
-```sh
-bash scripts/build.sh kt_km06-704h
-```
-
-The script downloads the matching ImmortalWrt 24.10 ImageBuilder, checks its checksum,
-and refuses to build if that exact profile is not advertised. It does not produce a
-firmware image until a verified KM06-704H device definition exists.
-
-## Safe diagnostics (no flash writes)
-
-If the router currently runs Linux/OpenWrt and SSH is available, copy
-`scripts/collect-device-info.sh` to it and run:
-
-```sh
-sh collect-device-info.sh /tmp/wrtmax-device-info.txt
-```
-
-The script only reads board, MTD, network, wireless, link, switch, and kernel-log data.
-Use the resulting text file to complete the board definition. Do not erase or write flash
-while collecting information.
-
-## Security notes
-
-The requested default wireless networks are open (no password), and DHCP plus the SSH
-service are disabled. Connect through a trusted wired management host, assign a root
-password before exposing the device to untrusted networks, and understand that the
-static management address is `192.168.1.20`.
+The archive includes a source-build workflow and device-support patch integration. It has **not** been built in GitHub Actions in this environment and has not been tested on physical KM06-704H hardware. A successful compile is not proof of safe flashing. Do not flash until the generated image type, NAND layout, recovery path, and board revision are confirmed.
