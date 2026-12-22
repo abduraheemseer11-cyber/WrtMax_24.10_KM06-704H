@@ -1,20 +1,7 @@
-name: Build WrtMax firmware (KM06-704H)
+name: Build WrtMax firmware
 
 on:
   workflow_dispatch:
-    inputs:
-      profile:
-        description: "Device profile (KT KM06-704H / DW02-412H, Qualcomm QCA9557 ONLY)"
-        type: choice
-        default: dongwon_dw02-412h-128m
-        options:
-          - dongwon_dw02-412h-128m
-          - dongwon_dw02-412h-64m
-      board_is_qca9557:
-        description: "I checked: my board has a Qualcomm QCA9557 CPU (not MediaTek MT7621)"
-        type: boolean
-        required: true
-        default: false
 
 permissions:
   contents: read
@@ -23,26 +10,17 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Confirm hardware
-        if: ${{ !inputs.board_is_qca9557 }}
-        run: |
-          echo "::error::Check the CPU on your router first (see README.md), then tick the box."
-          exit 1
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libncurses-dev zlib1g-dev gawk git \
-            gettext libssl-dev xsltproc rsync wget unzip zstd python3 file
-      - name: Build
-        run: bash scripts/build.sh "${{ inputs.profile }}"
-      - name: Copy images with KM06-704H name
-        run: |
-          for f in output/*dw02-412h*; do
-            [ -e "$f" ] && cp "$f" "$(echo "$f" | sed 's/dongwon_dw02-412h/kt_km06-704h/g')"
-          done
+            gettext libssl-dev xsltproc rsync wget curl zstd python3 file
+      - name: Verify KT KM06-704H device profile and build
+        run: bash scripts/build.sh kt_km06-704h
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
-          name: wrtmax-kt_km06-704h-${{ inputs.profile }}
+          name: wrtmax-kt-km06-704h
           path: output/
           if-no-files-found: error
