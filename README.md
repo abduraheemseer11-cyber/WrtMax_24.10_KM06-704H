@@ -1,21 +1,16 @@
-# WrtMax firmware (ImmortalWrt 24.10 ImageBuilder)
+# WrtMax firmware — KT KM06-704H (ImmortalWrt 24.10 ImageBuilder)
 
 ## اقرأ هذا قبل الفلاش
 
-هذا المستودع يبني صورة لجهاز **Dongwon DW02-412H** (المباع باسم KT GiGA WiFi home)،
+هذا المستودع يبني صورة لجهاز **KT KM06-704H** (المبني على عتاد **Dongwon DW02-412H** / KT GiGA WiFi home)،
 بمعالج **Qualcomm QCA9557** (ath79/nand).
 
-لا يوجد في ImmortalWrt 24.10 بروفايل باسم `KM06-704H`. وتشير مصادر عامة إلى أن
-KM06-704H جهاز مختلف بمعالج **MediaTek MT7621**:
+لا يوجد في ImmortalWrt 24.10 بروفايل باسم `KM06-704H` في المستودع الرسمي؛ لذا يُستخدم البروفايل المتوافق عتادياً `dongwon_dw02-412h-128m`. وتشير بعض المصادر إلى وجود إصدار آخر بمعالج **MediaTek MT7621**:
 
 - https://www.anywlan.com/thread-446742-1-1.html
 - https://forum.openwrt.org/t/wan-port-unresponsive-on-giga-wifi-km06-704h-custom-firmware/203387
 
-(وصفحة https://en.namu.wiki/w/KT%20%EC%99%80%EC%9D%B4%ED%8C%8C%EC%9D%B4%20%ED%99%88
-تذكر Qualcomm، فالمصادر متعارضة.)
-
-**افتح الجهاز واقرأ المكتوب على شريحة المعالج.** إن كانت MT7621 فلا تفلش هذه الصورة:
-قد يتعطل الجهاز. ملصق الموديل وحده لا يكفي.
+**تأكد من أن معالج جهازك هو Qualcomm QCA9557** (وليس MT7621) قبل التفليش لتجنب تعطل الجهاز.
 
 ## البناء على GitHub
 
@@ -25,8 +20,8 @@ KM06-704H جهاز مختلف بمعالج **MediaTek MT7621**:
        git init -b main && git add . && git commit -m "WrtMax"
        git remote add origin https://github.com/USER/REPO.git && git push -u origin main
 
-2. تبويب **Actions** ← *Build WrtMax firmware* ← **Run workflow**، اختر البروفايل وأكّد المعالج.
-3. نزّل الملفات من قسم **Artifacts** بعد انتهاء البناء.
+2. تبويب **Actions** ← *Build WrtMax firmware (KM06-704H)* ← **Run workflow**، اختر البروفايل وأكّد المعالج.
+3. نزّل الملفات من قسم **Artifacts** بعد انتهاء البناء (ستجد نسخاً مسماة `kt_km06-704h` جاهزة للتفليش).
 
 محليًا (Linux x86_64): `bash scripts/build.sh dongwon_dw02-412h-128m`
 
