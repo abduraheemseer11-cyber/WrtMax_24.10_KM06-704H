@@ -3,9 +3,16 @@
 
 # --- System ---
 uci -q batch <<-EOT
-	set system.@system[0].hostname='WrtMax'
+	set system.@system[0].hostname='WrtMax-KM06-704H'
 	commit system
 EOT
+
+# Override displayed router model name to KT KM06-704H
+mkdir -p /tmp/sysinfo
+echo "KT KM06-704H" > /tmp/sysinfo/model
+if [ -f /etc/rc.local ] && ! grep -q "/tmp/sysinfo/model" /etc/rc.local; then
+	sed -i '/exit 0/i mkdir -p /tmp/sysinfo && echo "KT KM06-704H" > /tmp/sysinfo/model' /etc/rc.local 2>/dev/null || true
+fi
 
 # --- Network: every Ethernet port is LAN ---
 while uci -q delete network.@switch_vlan[0]; do :; done
