@@ -8,6 +8,12 @@ SOURCE_URL="https://github.com/openwrt/openwrt.git"
 SOURCE_BRANCH="${OPENWRT_BRANCH:-openwrt-24.10}"
 DEVICE_PATCH_URL="https://github.com/openwrt/openwrt/pull/27519.patch"
 
+# التوثيق مع GITHUB_TOKEN لرفع حد المعدل وتجنب HTTP 429
+CURL_AUTH=()
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+  CURL_AUTH=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
+
 mkdir -p "$OUT" "$ROOT/work"
 if [[ ! -d "$WORK/.git" ]]; then
   git clone --depth 1 -b "$SOURCE_BRANCH" "$SOURCE_URL" "$WORK"
@@ -20,7 +26,11 @@ cd "$WORK"
 # KM06-704H support is currently supplied by the dedicated upstream PR.
 # It is intentionally applied as a patch; never substitute another device profile.
 PATCH_FILE="$ROOT/work/km06-704h-support.patch"
-curl -fL --retry 4 "$DEVICE_PATCH_URL" -o "$PATCH_FILE"
+echo "Downloading device-support patch (authenticated with GITHUB_TOKEN if available)..."
+if ! curl -fL --retry 5 --retry-delay 5 "${CURL_AUTH[@]}" "$DEVICE_PATCH_URL" -o "$PATCH_FILE"; then
+  echo "ERROR: Could not download the device-support patch from $DEVICE_PATCH_URL" >&2
+  exit 1
+fi
 
 if git apply --check "$PATCH_FILE" 2>/dev/null; then
   echo "Applying device-support patch cleanly."
