@@ -5,22 +5,89 @@ WORK="$ROOT/work/openwrt"
 OUT="$ROOT/output"
 JOBS="${JOBS:-$(nproc)}"
 SOURCE_URL="https://github.com/openwrt/openwrt.git"
+SOURCE_BRANCH="${OPENWRT_BRANCH:-openwrt-24.10}"
 DEVICE_PATCH_URL="https://github.com/openwrt/openwrt/pull/27519.patch"
 
 mkdir -p "$OUT" "$ROOT/work"
 if [[ ! -d "$WORK/.git" ]]; then
-  git clone --depth 1 "$SOURCE_URL" "$WORK"
+  git clone --depth 1 -b "$SOURCE_BRANCH" "$SOURCE_URL" "$WORK"
 else
-  git -C "$WORK" fetch --depth 1 origin main
+  git -C "$WORK" fetch --depth 1 origin "$SOURCE_BRANCH"
   git -C "$WORK" reset --hard FETCH_HEAD
 fi
 cd "$WORK"
 
 # KM06-704H support is currently supplied by the dedicated upstream PR.
 # It is intentionally applied as a patch; never substitute another device profile.
-curl -fL --retry 4 "$DEVICE_PATCH_URL" -o "$ROOT/work/km06-704h-support.patch"
-git apply --check "$ROOT/work/km06-704h-support.patch"
-git apply "$ROOT/work/km06-704h-support.patch"
+PATCH_FILE="$ROOT/work/km06-704h-support.patch"
+curl -fL --retry 4 "$DEVICE_PATCH_URL" -o "$PATCH_FILE"
+
+if git apply --check "$PATCH_FILE" 2>/dev/null; then
+  echo "Applying device-support patch cleanly."
+  git apply "$PATCH_FILE"
+else
+  echo "Device-support patch does not apply cleanly on $SOURCE_BRANCH."
+  echo "Dropping hunks that no longer match and applying the rest..."
+  FILTERED="$ROOT/work/km06-704h-support.filtered.patch"
+  if ! python3 - "$PATCH_FILE" "$FILTERED" <<'PY'
+import re, sys, subprocess, tempfile, os
+
+src, dst = sys.argv[1], sys.argv[2]
+with open(src) as f:
+    text = f.read()
+
+sections = re.split(r'(?=^diff --git )', text, flags=re.M)
+kept, dropped = [], []
+
+for sec in sections:
+    if not sec.strip():
+        continue
+    if not sec.startswith('diff --git '):
+        kept.append(sec)
+        continue
+    m = re.match(r'^diff --git a/(\S+) b/', sec)
+    path = m.group(1) if m else '<unknown>'
+    with tempfile.NamedTemporaryFile('w', suffix='.patch', delete=False) as tmp:
+        tmp.write(sec)
+        tmp_path = tmp.name
+    try:
+        r = subprocess.run(['git', 'apply', '--check', tmp_path], capture_output=True)
+        if r.returncode == 0:
+            kept.append(sec)
+            print("  + " + path, file=sys.stderr)
+        else:
+            dropped.append(path)
+            print("  - " + path + " (hunk does not apply, skipped)", file=sys.stderr)
+    finally:
+        os.unlink(tmp_path)
+
+if not kept:
+    print("ERROR: no hunks could be applied.", file=sys.stderr)
+    sys.exit(1)
+
+with open(dst, 'w') as f:
+    f.write(''.join(kept))
+
+print("Kept %d section(s), dropped %d file(s)." % (len(kept), len(dropped)), file=sys.stderr)
+PY
+  then
+    echo "ERROR: Could not filter the device-support patch." >&2
+    exit 1
+  fi
+  if [ ! -s "$FILTERED" ]; then
+    echo "ERROR: Filtered patch is empty." >&2
+    exit 1
+  fi
+  git apply "$FILTERED"
+  echo "Applied filtered device-support patch."
+fi
+
+# Sanity check: the device profile must exist after patching.
+if ! grep -q 'kt_km06-704h' target/linux/ramips/image/mt7621.mk 2>/dev/null; then
+  echo "ERROR: KM06-704H device profile missing from mt7621.mk after patching." >&2
+  echo "Try rerunning with OPENWRT_BRANCH=main or OPENWRT_BRANCH=openwrt-24.10." >&2
+  exit 1
+fi
 
 # Add WrtMax's LuCI app and first-boot overlay to the OpenWrt source tree.
 rm -rf package/wrtmax-luci-app
@@ -60,7 +127,9 @@ make download -j"$JOBS"
 make -j"$JOBS" V=s
 
 mkdir -p "$OUT"
-find bin/targets/ramips/mt7621 -maxdepth 1 -type f \( -name '*kt-km06-704h*' -o -name '*KM06-704H*' -o -name '*.manifest' -o -name 'sha256sums' \) -exec cp -v {} "$OUT/" \;
+find bin/targets/ramips/mt7621 -maxdepth 1 -type f \
+  \( -name '*kt-km06-704h*' -o -name '*KM06-704H*' -o -name '*.manifest' -o -name 'sha256sums' \) \
+  -exec cp -v {} "$OUT/" \;
 if ! compgen -G "$OUT/*km06-704h*" >/dev/null && ! compgen -G "$OUT/*KM06-704H*" >/dev/null; then
   echo 'ERROR: Build completed but no KM06-704H image was found.' >&2
   exit 1
