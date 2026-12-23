@@ -130,18 +130,25 @@ CONFIG_PACKAGE_uhttpd-mod-ubus=y
 CONFIG_PACKAGE_openssl-util=y
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_ca-bundle=y
-CONFIG_TARGET_ROOTFS_INITRAMFS=n
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
 CONFIG
 make defconfig
 make download -j"$JOBS"
 make -j"$JOBS" V=s
 
+# Diagnose: show what images were actually produced
+echo "=== Images produced in bin/targets/ramips/mt7621 ==="
+ls -la bin/targets/ramips/mt7621/
+
 mkdir -p "$OUT"
+# Copy all KM06-704H related images, manifests, and checksums
 find bin/targets/ramips/mt7621 -maxdepth 1 -type f \
-  \( -name '*kt-km06-704h*' -o -name '*KM06-704H*' -o -name '*.manifest' -o -name 'sha256sums' \) \
+  \( -iname '*km06-704h*' -o -iname '*.manifest' -o -iname 'sha256sums' \) \
   -exec cp -v {} "$OUT/" \;
+
 if ! compgen -G "$OUT/*km06-704h*" >/dev/null && ! compgen -G "$OUT/*KM06-704H*" >/dev/null; then
   echo 'ERROR: Build completed but no KM06-704H image was found.' >&2
+  echo 'Check the diagnostic listing above for actual filenames.' >&2
   exit 1
 fi
 (cd "$OUT" && sha256sum * > SHA256SUMS.local)
